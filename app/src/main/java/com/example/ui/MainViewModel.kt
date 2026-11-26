@@ -18,7 +18,9 @@ import com.example.ocr.MatchConfidence
 import com.example.ocr.OcrProcessingException
 import com.example.ocr.OrderExtractionResult
 import com.example.ocr.ScreenshotOcrEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +45,20 @@ sealed interface ScanUiState {
         val extraction: OrderExtractionResult
     ) : ScanUiState
     data class Error(val message: String) : ScanUiState
+}
+
+private const val ORDER_LABEL = "No Pesanan Penerima:"
+
+fun formatOrderText(orderNumber: String, includeLabelPrefix: Boolean): String {
+    val trimmed = orderNumber.trim()
+    if (trimmed.isEmpty()) return ""
+    val bare = if (trimmed.startsWith(ORDER_LABEL, ignoreCase = true)) {
+        trimmed.substring(ORDER_LABEL.length).trim()
+    } else {
+        trimmed
+    }
+    if (bare.isEmpty()) return ""
+    return if (includeLabelPrefix) "$ORDER_LABEL $bare" else bare
 }
 
 data class MainUiState(
@@ -72,9 +88,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             initialValue = emptyList()
         )
 
-    private val _snackbarEvents = MutableSharedFlow<String>()
+    private val _snackbarEvents = MutableSharedFlow<String>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     val snackbarEvents = _snackbarEvents.asSharedFlow()
 
+    private var scanJob: Job? = null
     private var copiedResetJob: Job? = null
 
     fun selectTab(tab: AppTab) {
@@ -82,7 +102,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun processScreenshotUri(uri: Uri) {
-        viewModelScope.launch {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     selectedTab = AppTab.SCAN,
@@ -94,6 +115,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val output = ocrEngine.scanUri(uri)
                 if (output.extraction.detectedLines.isEmpty()) {
+                    output.bitmap.recycle()
                     _uiState.update {
                         it.copy(
                             scanState = ScanUiState.Error(
@@ -113,40 +135,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
-            } catch (e: ImageLoadException) {
-                Log.e("MainViewModel", "Failed to load image URI: $uri", e)
-                val app = getApplication<Application>()
-                val detail = e.message?.takeIf { it.isNotBlank() }
-                val message = if (detail != null) {
-                    app.getString(R.string.error_load_image_detail, detail)
-                } else {
-                    app.getString(R.string.error_load_image)
-                }
-                _uiState.update {
-                    it.copy(scanState = ScanUiState.Error(message))
-                }
-            } catch (e: OcrProcessingException) {
-                Log.e("MainViewModel", "OCR failed for URI: $uri", e)
-                val app = getApplication<Application>()
-                val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
-                _uiState.update {
-                    it.copy(
-                        scanState = ScanUiState.Error(
-                            app.getString(R.string.error_ocr_failed_detail, detail)
-                        )
-                    )
-                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e("MainViewModel", "Unexpected error processing URI: $uri", e)
-                val app = getApplication<Application>()
-                val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
-                _uiState.update {
-                    it.copy(
-                        scanState = ScanUiState.Error(
-                            app.getString(R.string.error_load_image_detail, detail)
-                        )
-                    )
-                }
+                Log.e(TAG, "Failed to process URI: $uri", e)
+                _uiState.update { it.copy(scanState = ScanUiState.Error(formatScanError(e))) }
             }
         }
     }
@@ -184,33 +177,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun copyPrimaryOrder() {
         val current = _uiState.value
-        val number = current.orderNumberDraft.trim()
+        val number = formatOrderText(current.orderNumberDraft, includeLabelPrefix = false)
         if (number.isEmpty()) return
 
-        val formatted = if (current.includeLabelPrefix) {
-            "No Pesanan Penerima: $number"
-        } else {
-            number
-        }
-
-        val matchedLabel = (current.scanState as? ScanUiState.Success)?.extraction?.matchedLabel
+        val formatted = formatOrderText(number, current.includeLabelPrefix)
+        val extraction = (current.scanState as? ScanUiState.Success)?.extraction
         copyToClipboard(
             orderNumber = number,
             textToCopy = formatted,
-            matchedLabel = matchedLabel ?: getConfidenceLabel((current.scanState as? ScanUiState.Success)?.extraction?.confidence),
+            matchedLabel = extraction?.matchedLabel ?: getConfidenceLabel(extraction?.confidence),
             recordHistory = true,
             isPrimary = true
         )
     }
 
-    fun copyRawLineOrCandidate(text: String, recordHistory: Boolean = false) {
+    fun copyRawLine(text: String) {
         val cleaned = text.trim()
         if (cleaned.isEmpty()) return
         copyToClipboard(
             orderNumber = cleaned,
             textToCopy = cleaned,
-            matchedLabel = "Teks Terdeteksi",
-            recordHistory = recordHistory,
+            matchedLabel = null,
+            recordHistory = false,
             isPrimary = false
         )
     }
@@ -226,18 +214,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteHistoryItem(id: Long) {
-        viewModelScope.launch {
-            repository.deleteItem(id)
-        }
+        viewModelScope.launch { repository.deleteItem(id) }
     }
 
     fun clearHistory() {
-        viewModelScope.launch {
-            repository.clearAll()
-        }
+        viewModelScope.launch { repository.clearAll() }
     }
 
     fun resetToIdle() {
+        scanJob?.cancel()
+        copiedResetJob?.cancel()
         _uiState.update {
             it.copy(
                 scanState = ScanUiState.Idle,
@@ -257,8 +243,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val context = getApplication<Application>()
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("No Pesanan Penerima", textToCopy)
-        clipboard.setPrimaryClip(clip)
+        clipboard.setPrimaryClip(ClipData.newPlainText("No Pesanan Penerima", textToCopy))
 
         if (isPrimary) {
             copiedResetJob?.cancel()
@@ -281,11 +266,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun formatScanError(e: Exception): String {
+        val app = getApplication<Application>()
+        val detail = e.message?.takeIf { it.isNotBlank() }
+        return when (e) {
+            is ImageLoadException -> if (detail != null) {
+                app.getString(R.string.error_load_image_detail, detail)
+            } else {
+                app.getString(R.string.error_load_image)
+            }
+            is OcrProcessingException -> app.getString(
+                R.string.error_ocr_failed_detail,
+                detail ?: e::class.java.simpleName
+            )
+            else -> app.getString(
+                R.string.error_load_image_detail,
+                e.localizedMessage?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
+            )
+        }
+    }
+
     private fun getConfidenceLabel(confidence: MatchConfidence?): String? {
+        val app = getApplication<Application>()
         return when (confidence) {
-            MatchConfidence.EXACT_LABEL -> "No. Pesanan Penerima"
-            MatchConfidence.CANDIDATE_PATTERN -> "Kandidat Nomor"
+            MatchConfidence.EXACT_LABEL -> app.getString(R.string.label_order_number)
+            MatchConfidence.CANDIDATE_PATTERN -> app.getString(R.string.badge_candidate)
             else -> null
         }
+    }
+
+    companion object {
+        private const val TAG = "MainViewModel"
     }
 }

@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,16 +62,12 @@ fun SalinOrderApp(
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri ->
-            uri?.let { viewModel.processScreenshotUri(it) }
-        }
+        onResult = { uri -> uri?.let(viewModel::processScreenshotUri) }
     )
 
     val fallbackImagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
-        onResult = { uri ->
-            uri?.let { viewModel.processScreenshotUri(it) }
-        }
+        onResult = { uri -> uri?.let(viewModel::processScreenshotUri) }
     )
 
     val launchPicker = {
@@ -136,38 +133,17 @@ fun SalinOrderApp(
                         windowInsets = WindowInsets.navigationBars,
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
-                        NavigationBarItem(
-                            selected = uiState.selectedTab == AppTab.SCAN,
-                            onClick = { viewModel.selectTab(AppTab.SCAN) },
-                            modifier = Modifier.testTag("nav_scan"),
-                            icon = {
-                                Icon(
-                                    imageVector = if (uiState.selectedTab == AppTab.SCAN) {
-                                        Icons.Filled.DocumentScanner
-                                    } else {
-                                        Icons.Outlined.DocumentScanner
-                                    },
-                                    contentDescription = stringResource(R.string.nav_scan)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.nav_scan)) }
-                        )
-                        NavigationBarItem(
-                            selected = uiState.selectedTab == AppTab.HISTORY,
-                            onClick = { viewModel.selectTab(AppTab.HISTORY) },
-                            modifier = Modifier.testTag("nav_history"),
-                            icon = {
-                                Icon(
-                                    imageVector = if (uiState.selectedTab == AppTab.HISTORY) {
-                                        Icons.Filled.History
-                                    } else {
-                                        Icons.Outlined.History
-                                    },
-                                    contentDescription = stringResource(R.string.nav_history)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.nav_history)) }
-                        )
+                        AppTab.entries.forEach { tab ->
+                            val selected = uiState.selectedTab == tab
+                            val label = tabLabel(tab)
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(tab) },
+                                modifier = Modifier.testTag(tabTestTag(tab)),
+                                icon = { Icon(tabIcon(tab, selected), contentDescription = label) },
+                                label = { Text(label) }
+                            )
+                        }
                     }
                 }
             }
@@ -181,38 +157,17 @@ fun SalinOrderApp(
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
-                        NavigationRailItem(
-                            selected = uiState.selectedTab == AppTab.SCAN,
-                            onClick = { viewModel.selectTab(AppTab.SCAN) },
-                            modifier = Modifier.testTag("nav_scan"),
-                            icon = {
-                                Icon(
-                                    imageVector = if (uiState.selectedTab == AppTab.SCAN) {
-                                        Icons.Filled.DocumentScanner
-                                    } else {
-                                        Icons.Outlined.DocumentScanner
-                                    },
-                                    contentDescription = stringResource(R.string.nav_scan)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.nav_scan)) }
-                        )
-                        NavigationRailItem(
-                            selected = uiState.selectedTab == AppTab.HISTORY,
-                            onClick = { viewModel.selectTab(AppTab.HISTORY) },
-                            modifier = Modifier.testTag("nav_history"),
-                            icon = {
-                                Icon(
-                                    imageVector = if (uiState.selectedTab == AppTab.HISTORY) {
-                                        Icons.Filled.History
-                                    } else {
-                                        Icons.Outlined.History
-                                    },
-                                    contentDescription = stringResource(R.string.nav_history)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.nav_history)) }
-                        )
+                        AppTab.entries.forEach { tab ->
+                            val selected = uiState.selectedTab == tab
+                            val label = tabLabel(tab)
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(tab) },
+                                modifier = Modifier.testTag(tabTestTag(tab)),
+                                icon = { Icon(tabIcon(tab, selected), contentDescription = label) },
+                                label = { Text(label) }
+                            )
+                        }
                     }
                 }
 
@@ -228,9 +183,7 @@ fun SalinOrderApp(
                                 onCopyPrimary = viewModel::copyPrimaryOrder,
                                 onToggleTextBoxes = viewModel::toggleShowTextBoxes,
                                 onSelectCandidate = viewModel::selectCandidate,
-                                onCopyRawLine = { lineText ->
-                                    viewModel.copyRawLineOrCandidate(lineText, recordHistory = false)
-                                }
+                                onCopyRawLine = viewModel::copyRawLine
                             )
                         }
 
@@ -247,4 +200,20 @@ fun SalinOrderApp(
             }
         }
     }
+}
+
+@Composable
+private fun tabLabel(tab: AppTab): String = when (tab) {
+    AppTab.SCAN -> stringResource(R.string.nav_scan)
+    AppTab.HISTORY -> stringResource(R.string.nav_history)
+}
+
+private fun tabIcon(tab: AppTab, selected: Boolean): ImageVector = when (tab) {
+    AppTab.SCAN -> if (selected) Icons.Filled.DocumentScanner else Icons.Outlined.DocumentScanner
+    AppTab.HISTORY -> if (selected) Icons.Filled.History else Icons.Outlined.History
+}
+
+private fun tabTestTag(tab: AppTab): String = when (tab) {
+    AppTab.SCAN -> "nav_scan"
+    AppTab.HISTORY -> "nav_history"
 }

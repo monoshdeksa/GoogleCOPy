@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ocr.MatchConfidence
+import com.example.ui.formatOrderText
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
@@ -65,6 +66,7 @@ fun OrderResultCard(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val displayedText = formatOrderText(orderNumberDraft, includeLabelPrefix)
 
     val buttonContainerColor by animateColorAsState(
         targetValue = if (justCopied) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
@@ -154,7 +156,9 @@ fun OrderResultCard(
                 ) {
                     Icon(
                         imageVector = if (isEditing) Icons.Filled.Check else Icons.Filled.Edit,
-                        contentDescription = stringResource(R.string.cd_edit_order),
+                        contentDescription = stringResource(
+                            if (isEditing) R.string.btn_save_edit else R.string.cd_edit_order
+                        ),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -187,17 +191,17 @@ fun OrderResultCard(
                 ) {
                     SelectionContainer {
                         Text(
-                            text = orderNumberDraft.ifBlank { "—" },
+                            text = displayedText.ifBlank { "—" },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 16.dp)
                                 .testTag("detected_order_number_text"),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            lineHeight = 28.sp,
+                            fontSize = if (includeLabelPrefix) 18.sp else 22.sp,
+                            lineHeight = if (includeLabelPrefix) 24.sp else 28.sp,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -213,6 +217,9 @@ fun OrderResultCard(
                     selected = !includeLabelPrefix,
                     onClick = { onToggleIncludeLabel(false) },
                     label = { Text(stringResource(R.string.chip_number_only)) },
+                    leadingIcon = if (!includeLabelPrefix) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null,
                     modifier = Modifier.testTag("chip_number_only"),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -223,6 +230,9 @@ fun OrderResultCard(
                     selected = includeLabelPrefix,
                     onClick = { onToggleIncludeLabel(true) },
                     label = { Text(stringResource(R.string.chip_with_label)) },
+                    leadingIcon = if (includeLabelPrefix) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null,
                     modifier = Modifier.testTag("chip_with_label"),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -236,7 +246,7 @@ fun OrderResultCard(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onCopyClick()
                 },
-                enabled = orderNumberDraft.isNotBlank(),
+                enabled = displayedText.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
@@ -244,7 +254,11 @@ fun OrderResultCard(
                 shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = buttonContainerColor,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    contentColor = if (justCopied) {
+                        MaterialTheme.colorScheme.onTertiary
+                    } else {
+                        MaterialTheme.colorScheme.onPrimary
+                    }
                 )
             ) {
                 AnimatedContent(

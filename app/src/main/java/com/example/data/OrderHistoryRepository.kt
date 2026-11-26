@@ -11,8 +11,7 @@ class OrderHistoryRepository(private val dao: CopiedOrderDao) {
     suspend fun recordCopy(orderNumber: String, copiedText: String, matchedLabel: String?) {
         val cleaned = orderNumber.trim()
         if (cleaned.isEmpty()) return
-        dao.deleteByOrderNumber(cleaned)
-        dao.insert(
+        dao.replaceOrder(
             CopiedOrderEntity(
                 orderNumber = cleaned,
                 copiedText = copiedText,

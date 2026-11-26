@@ -8,7 +8,6 @@ object OrderTextExtractor {
     private val recipientOrderLabelRegex = Regex(
         pattern = """(?i)\b(?:n[o0]\.?|nomor|nomer)?\s*pesanan\s*pener[i1l]ma\b"""
     )
-
     private val generalOrderLabelRegex = Regex(
         pattern = """(?i)\b(?:(?:n[o0]\.?|nomor|nomer|id)\s*(?:pesanan|order)|order\s*id|kode\s*(?:pesanan|pengambilan))\b"""
     )
@@ -22,6 +21,16 @@ object OrderTextExtractor {
 
     private val hashtagCodeRegex = Regex("""#[A-Za-z0-9][A-Za-z0-9\-]{1,19}""")
     private val orderTokenRegex = Regex("""\b[A-Za-z0-9][A-Za-z0-9\-]{4,24}\b""")
+    private val shortCodeRegex = Regex("""\b[A-Za-z0-9\-]{2,24}\b""")
+
+    private val fieldLabelKeywords = setOf(
+        "waktu", "tanggal", "metode", "pembayaran", "alamat",
+        "catatan", "subtotal", "total", "ongkir", "diskon",
+        "rincian", "restoran", "driver", "tunai", "shopeepay"
+    )
+    private val noiseWords = setOf(
+        "shopeefood", "shopee", "driver", "penerima", "pesanan"
+    )
 
     fun extract(
         rawLines: List<OcrLine>,
@@ -39,7 +48,6 @@ object OrderTextExtractor {
                 confidence = MatchConfidence.NOT_FOUND,
                 allCandidates = emptyList(),
                 detectedLines = emptyList(),
-                fullRawText = "",
                 imageWidth = imageWidth,
                 imageHeight = imageHeight
             )
@@ -54,87 +62,62 @@ object OrderTextExtractor {
         for (line in sortedLines) {
             val text = line.text.trim()
             val recipientMatch = recipientOrderLabelRegex.find(text)
-            val generalMatch = generalOrderLabelRegex.find(text)
+            val matchResult = recipientMatch ?: generalOrderLabelRegex.find(text) ?: continue
+            val baseScore = if (recipientMatch != null) 100 else 80
+            if (baseScore <= bestScore) continue
 
-            val matchResult = recipientMatch ?: generalMatch
-            val baseScore = when {
-                recipientMatch != null -> 100
-                generalMatch != null -> 80
-                else -> 0
-            }
+            val remainder = text.substring(matchResult.range.last + 1)
+                .trimStart(' ', ':', '-', '=', '.', '>')
+                .trim()
 
-            if (matchResult != null && baseScore > bestScore) {
-                val remainder = text.substring(matchResult.range.last + 1)
-                    .trimStart(' ', ':', '-', '=', '.', '>')
-                    .trim()
-
-                val inlineToken = extractOrderTokenFromValue(remainder, allowShortCode = true)
-                if (inlineToken != null) {
-                    bestOrder = inlineToken
-                    bestLabel = matchResult.value.trim()
-                    bestLineId = line.id
-                    bestScore = baseScore
-                    continue
+            val matched = extractOrderTokenFromValue(remainder)?.let { it to line.id }
+                ?: findRightNeighbors(line, sortedLines).firstNotNullOfOrNull { neighbor ->
+                    extractOrderTokenFromValue(neighbor.text)?.let { it to neighbor.id }
+                }
+                ?: findBelowNeighbors(line, sortedLines).firstNotNullOfOrNull { neighbor ->
+                    extractOrderTokenFromValue(neighbor.text)?.let { it to neighbor.id }
                 }
 
-                // Look horizontally to the right on the same visual row
-                val rightNeighbor = findRightNeighbor(line, sortedLines)
-                if (rightNeighbor != null) {
-                    val neighborToken = extractOrderTokenFromValue(rightNeighbor.text, allowShortCode = true)
-                    if (neighborToken != null) {
-                        bestOrder = neighborToken
-                        bestLabel = matchResult.value.trim()
-                        bestLineId = rightNeighbor.id
-                        bestScore = baseScore
-                        continue
-                    }
-                }
-
-                // Look directly below the label
-                val belowNeighbor = findBelowNeighbor(line, sortedLines)
-                if (belowNeighbor != null) {
-                    val belowToken = extractOrderTokenFromValue(belowNeighbor.text, allowShortCode = true)
-                    if (belowToken != null) {
-                        bestOrder = belowToken
-                        bestLabel = matchResult.value.trim()
-                        bestLineId = belowNeighbor.id
-                        bestScore = baseScore
-                    }
-                }
+            if (matched != null) {
+                bestOrder = matched.first
+                bestLabel = matchResult.value.trim()
+                bestLineId = matched.second
+                bestScore = baseScore
             }
         }
 
-        // Collect all plausible candidates from the entire screenshot
+        // Pass 2: Collect all plausible candidates from the entire screenshot
         val candidates = linkedSetOf<String>()
         if (bestOrder != null) {
             candidates.add(bestOrder)
         }
 
         val candidateLineIds = mutableSetOf<String>()
+        var firstCandidateLineId: String? = null
         for (line in sortedLines) {
             val found = findAllCandidatesInText(line.text)
             if (found.isNotEmpty()) {
+                if (firstCandidateLineId == null) {
+                    firstCandidateLineId = line.id
+                }
                 candidates.addAll(found)
                 candidateLineIds.add(line.id)
             }
         }
 
-        val confidence: MatchConfidence
-        if (bestOrder != null) {
-            confidence = MatchConfidence.EXACT_LABEL
-        } else if (candidates.isNotEmpty()) {
-            bestOrder = candidates.first()
-            confidence = MatchConfidence.CANDIDATE_PATTERN
-            bestLineId = sortedLines.firstOrNull { line ->
-                findAllCandidatesInText(line.text).contains(bestOrder)
-            }?.id
-        } else {
-            confidence = MatchConfidence.NOT_FOUND
+        val confidence = when {
+            bestOrder != null -> MatchConfidence.EXACT_LABEL
+            candidates.isNotEmpty() -> {
+                bestOrder = candidates.first()
+                bestLineId = firstCandidateLineId
+                MatchConfidence.CANDIDATE_PATTERN
+            }
+            else -> MatchConfidence.NOT_FOUND
         }
 
         val annotatedLines = sortedLines.map { line ->
             line.copy(
-                isOrderCandidate = candidateLineIds.contains(line.id),
+                isOrderCandidate = line.id in candidateLineIds,
                 isPrimaryMatch = line.id == bestLineId
             )
         }
@@ -145,13 +128,12 @@ object OrderTextExtractor {
             confidence = confidence,
             allCandidates = candidates.toList(),
             detectedLines = annotatedLines,
-            fullRawText = sortedLines.joinToString("\n") { it.text.trim() },
             imageWidth = imageWidth,
             imageHeight = imageHeight
         )
     }
 
-    private fun findRightNeighbor(anchor: OcrLine, allLines: List<OcrLine>): OcrLine? {
+    private fun findRightNeighbors(anchor: OcrLine, allLines: List<OcrLine>): List<OcrLine> {
         val maxRowDelta = max(anchor.rect.height, 24) * 0.9f
         return allLines
             .filter { candidate ->
@@ -161,10 +143,10 @@ object OrderTextExtractor {
                     abs(candidate.rect.centerY - anchor.rect.centerY) <= maxRowDelta &&
                     !isPureFieldLabel(candidate.text)
             }
-            .minByOrNull { it.rect.left }
+            .sortedBy { it.rect.left }
     }
 
-    private fun findBelowNeighbor(anchor: OcrLine, allLines: List<OcrLine>): OcrLine? {
+    private fun findBelowNeighbors(anchor: OcrLine, allLines: List<OcrLine>): List<OcrLine> {
         val maxVerticalGap = max(anchor.rect.height, 24) * 2.8f
         return allLines
             .filter { candidate ->
@@ -175,72 +157,60 @@ object OrderTextExtractor {
                     abs(candidate.rect.centerX - anchor.rect.centerX) <= max(anchor.rect.width, candidate.rect.width) * 1.4f &&
                     !isPureFieldLabel(candidate.text)
             }
-            .minByOrNull { it.rect.top }
+            .sortedBy { it.rect.top }
     }
 
-    private fun extractOrderTokenFromValue(raw: String, allowShortCode: Boolean): String? {
+    private fun extractOrderTokenFromValue(raw: String): String? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || isNoiseToken(trimmed)) return null
 
-        // First check hashtag tokens like #F-123 or #1234
-        hashtagCodeRegex.find(trimmed)?.let { match ->
-            val clean = match.value.trim()
+        // Hashtag codes like #F-123 or #1234
+        hashtagCodeRegex.find(trimmed)?.value?.trim()?.let { clean ->
             if (clean.any { it.isDigit() }) return clean
         }
 
-        // Check alphanumeric tokens (e.g., 2411188X9K2M1P, SF-2411181234, 17829304129384)
-        val tokens = orderTokenRegex.findAll(trimmed).map { it.value }.toList()
-        val best = tokens.firstOrNull { token ->
-            val digitCount = token.count { it.isDigit() }
+        // Standard alphanumeric tokens (e.g., 2411188X9K2M1P, SF-2411181234, 17829304129384)
+        orderTokenRegex.findAll(trimmed).map { it.value }.firstOrNull { token ->
             !isNoiseToken(token) &&
                 !phoneRegex.matches(token) &&
-                (digitCount >= 3 || (allowShortCode && digitCount >= 1 && token.length >= 2))
-        }
-        if (best != null) return best
+                token.any { it.isDigit() }
+        }?.let { return it }
 
-        // If user has short numeric code right next to label (e.g., "42" or "1234")
-        if (allowShortCode) {
-            val shortCode = Regex("""\b[A-Za-z0-9\-]{2,24}\b""").find(trimmed)?.value
-            if (shortCode != null && shortCode.any { it.isDigit() } && !isNoiseToken(shortCode)) {
-                return shortCode
-            }
+        // Short numeric/alphanumeric code next to a label (e.g., "42" or "1234")
+        return shortCodeRegex.findAll(trimmed).map { it.value }.firstOrNull { token ->
+            token.any { it.isDigit() } &&
+                !isNoiseToken(token) &&
+                !phoneRegex.matches(token)
         }
-        return null
     }
 
     private fun findAllCandidatesInText(text: String): List<String> {
-        val result = mutableListOf<String>()
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return result
+        if (trimmed.isEmpty()) return emptyList()
 
-        hashtagCodeRegex.findAll(trimmed).forEach { match ->
-            val token = match.value
-            if (token.any { it.isDigit() } && !isNoiseToken(token)) {
-                result.add(token)
+        return buildList {
+            hashtagCodeRegex.findAll(trimmed).forEach { match ->
+                val token = match.value
+                if (token.any { it.isDigit() } && !isNoiseToken(token)) {
+                    add(token)
+                }
             }
-        }
-
-        orderTokenRegex.findAll(trimmed).forEach { match ->
-            val token = match.value
-            if (isStrongOrderCandidate(token)) {
-                result.add(token)
+            orderTokenRegex.findAll(trimmed).forEach { match ->
+                val token = match.value
+                if (isStrongOrderCandidate(token)) {
+                    add(token)
+                }
             }
-        }
-        return result.distinct()
+        }.distinct()
     }
 
     private fun isStrongOrderCandidate(token: String): Boolean {
-        if (isNoiseToken(token)) return false
-        if (phoneRegex.matches(token)) return false
+        if (isNoiseToken(token) || phoneRegex.matches(token)) return false
 
         val digits = token.count { it.isDigit() }
         val letters = token.count { it.isLetter() }
         val hasUppercase = token.any { it.isUpperCase() }
 
-        // Typical ShopeeFood order IDs:
-        // 1) Long numeric IDs (10-22 digits) e.g. 1839201938472910
-        // 2) Mixed alphanumeric uppercase codes (8-24 chars, >= 4 digits, >= 1 uppercase letter) e.g. 2411188X9K2M1P
-        // 3) Prefixed codes like SF-123456 or SHP-12345
         return when {
             digits >= 10 && letters == 0 -> true
             token.length in 8..24 && digits >= 4 && hasUppercase -> true
@@ -251,12 +221,7 @@ object OrderTextExtractor {
 
     private fun isPureFieldLabel(text: String): Boolean {
         val lower = text.trim().lowercase()
-        val labelKeywords = listOf(
-            "waktu", "tanggal", "metode", "pembayaran", "alamat",
-            "catatan", "subtotal", "total", "ongkir", "diskon",
-            "rincian", "restoran", "driver", "tunai", "shopeepay"
-        )
-        return labelKeywords.any { lower == it || lower.startsWith("$it:") } ||
+        return fieldLabelKeywords.any { lower == it || lower.startsWith("$it:") } ||
             recipientWordRegex.matches(lower)
     }
 
@@ -265,10 +230,6 @@ object OrderTextExtractor {
             dateRegex.matches(token) ||
             currencyRegex.matches(token) ||
             distanceRegex.matches(token) ||
-            token.equals("ShopeeFood", ignoreCase = true) ||
-            token.equals("Shopee", ignoreCase = true) ||
-            token.equals("Driver", ignoreCase = true) ||
-            token.equals("Penerima", ignoreCase = true) ||
-            token.equals("Pesanan", ignoreCase = true)
+            token.lowercase() in noiseWords
     }
 }

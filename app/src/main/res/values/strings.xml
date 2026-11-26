@@ -16,7 +16,6 @@
     <string name="badge_manual">Belum Ditemukan Otomatis</string>
     <string name="btn_copy_order">Salin Nomor</string>
     <string name="btn_copied">Tersalin!</string>
-    <string name="btn_edit_order">Ubah</string>
     <string name="btn_save_edit">Simpan</string>
     <string name="chip_number_only">Nomor saja</string>
     <string name="chip_with_label">Dengan label</string>

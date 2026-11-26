@@ -1,186 +1,53 @@
-# SalinOrder (`GoogleCOPy`)
+# SalinOrder
 
-Aplikasi Android berbasis **Jetpack Compose** dan **ML Kit Text Recognition** untuk memindai tangkap layar pesanan driver ShopeeFood serta menyalin **No. Pesanan Penerima** secara instan (baik lewat pemilih gambar maupun menu *Share* Android).
+Repository ini membagikan kode sumber dan file APK Android untuk SalinOrder, aplikasi untuk memindai tangkap layar pesanan driver ShopeeFood dan menyalin No. Pesanan Penerima ke papan klip. Pembacaan teks berjalan lokal di perangkat tanpa mengirim gambar ke server.
 
-## Unduh APK Debug Terbaru
+## Unduh APK terbaru
 
-- **Download dari GitHub Release Terbaru (`debug-latest`):** [Unduh `SalinOrder-debug.apk`](https://github.com/monoshdeksa/GoogleCOPy/releases/download/debug-latest/SalinOrder-debug.apk)
-- **Halaman Release:** [Lihat Release `debug-latest`](https://github.com/monoshdeksa/GoogleCOPy/releases/tag/debug-latest)
-- **File APK langsung di Repository:** [`apk/SalinOrder-debug.apk`](apk/SalinOrder-debug.apk) ([Unduh langsung](https://github.com/monoshdeksa/GoogleCOPy/raw/main/apk/SalinOrder-debug.apk))
+Rilis `debug-latest` di GitHub diperbarui otomatis lewat GitHub Actions setiap ada perubahan kode pada branch `main`. SalinOrder membutuhkan Android 7.0 (API 24) atau lebih baru.
 
-> **Catatan Instalasi:** Jika sebelumnya sudah memasang versi debug lama dari build lain, **hapus (uninstall)** aplikasi `SalinOrder` terlebih dahulu sebelum memasang APK terbaru agar tidak terjadi konflik *signing key*.
+- [Unduh `SalinOrder-debug.apk`](https://github.com/monoshdeksa/GoogleCOPy/releases/download/debug-latest/SalinOrder-debug.apk)
+- [Lihat halaman release `debug-latest`](https://github.com/monoshdeksa/GoogleCOPy/releases/tag/debug-latest)
 
-## Informasi Proyek
+## Cara menginstal
 
-| Properti | Nilai |
-| --- | --- |
-| Nama Aplikasi | `SalinOrder` |
-| Application ID | `com.aistudio.salinorder.qxmvkp` |
-| Versi | `1.0` (`versionCode = 1`) |
-| `minSdk` / `targetSdk` / `compileSdk` | `24` / `36` / `36` (`minorApiLevel = 1`) |
-| Android Gradle Plugin (AGP) | `9.1.1` |
-| Kotlin | `2.4.21` |
-| Gradle | `9.3.1` |
-| Java Target | Java 11 (disarankan **JDK 17** atau **JDK 21** untuk menjalankan Gradle 9.3.1 / AGP 9.1.1) |
+1. Unduh `SalinOrder-debug.apk` dari tautan di atas lewat browser di HP Android Anda.
+2. Buka file APK yang sudah selesai diunduh melalui notifikasi atau aplikasi File Manager.
+3. Jika Android menampilkan peringatan keamanan, izinkan pemasangan aplikasi dari sumber tidak dikenal untuk browser atau File Manager yang Anda pakai.
+4. Ketuk tombol pasang dan tunggu hingga proses selesai.
 
----
+Jika sebelumnya Anda memasang `SalinOrder` dari build debug lain dan pembaruan ditolak karena konflik tanda tangan aplikasi, hapus (`uninstall`) aplikasi lama dulu lalu pasang APK terbaru.
 
-## Prasyarat Sebelum Build APK Debug
+## Cara memakai
 
-1. **Git** dan **GitHub CLI (`gh`)** sudah terpasang dan login (`gh auth status`).
-2. **JDK 17 atau JDK 21** (`java -version` dan `keytool` tersedia di `PATH`).
-3. **Android SDK** (API 36) beserta `ANDROID_HOME` / `local.properties` (otomatis tersedia jika menggunakan Android Studio).
-4. **Gradle `9.3.1`** (atau buka proyek di Android Studio).
-   > **Catatan:** Repository ini hanya menyertakan `gradle/wrapper/gradle-wrapper.properties` dan belum menyertakan skrip `gradlew` / `gradlew.bat`. Anda bisa menjalankan `gradle` secara langsung atau membuat wrapper terlebih dahulu dengan perintah:
-   > ```bash
-   > gradle wrapper --gradle-version 9.3.1
-   > ```
+### Dari dalam aplikasi
 
----
+1. Ambil tangkap layar halaman pesanan ShopeeFood.
+2. Buka `SalinOrder`, ketuk `Pilih Tangkap Layar`, lalu pilih gambar pesanan tadi.
+3. Periksa nomor pesanan yang muncul di kartu hasil.
+4. Pilih format `Nomor saja` atau `Dengan label` (menambahkan awalan `No Pesanan Penerima: `), lalu ketuk `Salin Nomor`.
 
-## Langkah 1 — Buat `debug.keystore` (Wajib)
+### Dari menu Bagikan (Share)
 
-Pada `app/build.gradle.kts`, konfigurasi `signingConfigs.debugConfig` mengharuskan file `debug.keystore` berada di root folder proyek (`${rootDir}/debug.keystore`), sementara file tersebut diabaikan oleh `.gitignore`.
+1. Buka tangkap layar pesanan di galeri atau dari pratinjau tangkap layar Android.
+2. Ketuk `Bagikan` (`Share`) lalu pilih `SalinOrder`.
+3. Tunggu pemindaian selesai, lalu salin nomor yang tampil di kartu hasil.
 
-Jika `debug.keystore` belum ada di root folder proyek, buat terlebih dahulu:
+### Menyesuaikan hasil dan riwayat
 
-### Windows (PowerShell)
+Jika nomor yang terdeteksi belum sesuai atau Anda ingin menyalin bagian teks lain:
 
-```powershell
-keytool -genkey -v `
-  -keystore debug.keystore `
-  -storepass android `
-  -alias androiddebugkey `
-  -keypass android `
-  -keyalg RSA `
-  -keysize 2048 `
-  -validity 10000 `
-  -dname "CN=Android Debug,O=Android,C=US"
-```
+- Ketuk ikon edit di kartu hasil untuk mengubah nomor secara manual.
+- Pilih nomor alternatif di bagian `Kandidat Kode Lainnya`.
+- Sentuh langsung kotak teks pada `Pratinjau Tangkap Layar` untuk menyalin isinya (tampilan kotak bisa dimatikan atau dinyalakan lewat tombol `Kotak Teks`).
+- Gulir ke daftar `Semua Teks Terdeteksi` dan tekan baris yang ingin disalin.
 
-### macOS / Linux
+Setiap nomor yang disalin dari kartu hasil otomatis masuk ke tab `Riwayat` (menyimpan hingga 50 entri terbaru). Di sana Anda bisa mengetuk entri untuk menyalin ulang, menghapus satu per satu, atau mengosongkan seluruh daftar dengan `Hapus Semua`.
 
-```bash
-keytool -genkey -v \
-  -keystore debug.keystore \
-  -storepass android \
-  -alias androiddebugkey \
-  -keypass android \
-  -keyalg RSA \
-  -keysize 2048 \
-  -validity 10000 \
-  -dname "CN=Android Debug,O=Android,C=US"
-```
+## Tangkapan layar
 
-> **Jangan commit `debug.keystore` ke Git** — file ini sudah tercantum di `.gitignore`.
-
----
-
-## Langkah 2 — Build APK Debug
-
-Jalankan perintah berikut dari root folder proyek:
-
-```bash
-# Jika menggunakan Gradle yang terpasang di sistem
-gradle assembleDebug
-
-# Atau jika sudah membuat Gradle Wrapper
-./gradlew assembleDebug        # macOS / Linux
-.\gradlew.bat assembleDebug    # Windows PowerShell
-```
-
-Setelah build berhasil, file APK debug berada di:
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
----
-
-## Langkah 3 — Push / Upload APK Debug ke GitHub
-
-> **Penting:** Folder `app/build/` diabaikan oleh `app/.gitignore`. Jangan memaksa commit folder `app/build/`. Pilih salah satu cara berikut sesuai kebutuhan Anda.
-
-### Cara 1 (Direkomendasikan): Upload ke GitHub Releases via `gh`
-
-Cara ini paling rapi karena file APK tidak memperbesar riwayat Git dan langsung menghasilkan tautan unduh untuk dipasang di HP Android.
-
-1. Pastikan sudah login ke GitHub CLI:
-   ```bash
-   gh auth status
-   ```
-2. Buat release baru sekaligus unggah APK debug:
-   ```bash
-   gh release create v1.0-debug app/build/outputs/apk/debug/app-debug.apk \
-     --title "SalinOrder v1.0 (Debug APK)" \
-     --notes "Build APK debug untuk pengujian." \
-     --prerelease
-   ```
-3. Jika ingin memperbarui APK di tag release yang sama:
-   ```bash
-   gh release upload v1.0-debug app/build/outputs/apk/debug/app-debug.apk --clobber
-   ```
-
-Untuk versi Windows PowerShell (satu baris):
-
-```powershell
-gh release create v1.0-debug app/build/outputs/apk/debug/app-debug.apk --title "SalinOrder v1.0 (Debug APK)" --notes "Build APK debug untuk pengujian." --prerelease
-```
-
----
-
-### Cara 2: Push APK Debug Langsung ke Branch Repository
-
-Gunakan cara ini jika Anda ingin file `.apk` tersimpan langsung di dalam folder repository GitHub.
-
-#### Windows (PowerShell)
-
-```powershell
-# 1. Buat folder khusus di luar app/build
-New-Item -ItemType Directory -Force -Path apk | Out-Null
-
-# 2. Salin hasil build APK debug
-Copy-Item app\build\outputs\apk\debug\app-debug.apk apk\SalinOrder-debug.apk -Force
-
-# 3. Commit dan push ke GitHub
-git add apk/SalinOrder-debug.apk
-git commit -m "chore: push debug APK"
-git push origin main
-```
-
-#### macOS / Linux
-
-```bash
-mkdir -p apk
-cp app/build/outputs/apk/debug/app-debug.apk apk/SalinOrder-debug.apk
-git add apk/SalinOrder-debug.apk
-git commit -m "chore: push debug APK"
-git push origin main
-```
-
----
-
-### Cara 3 (Otomatis): Build & Publish APK Debug via GitHub Actions
-
-Repository ini sudah dilengkapi workflow [`.github/workflows/build-debug-apk.yml`](.github/workflows/build-debug-apk.yml) yang otomatis berjalan setiap kali ada `git push` ke branch `main` atau dijalankan manual lewat tab **Actions → Build & Publish Debug APK → Run workflow**.
-
-Workflow ini otomatis:
-1. Menyiapkan **JDK 21** dan **Gradle 9.3.1**.
-2. Membuat `debug.keystore` sementara di runner CI.
-3. Menjalankan `gradle assembleDebug`.
-4. Mengunggah `SalinOrder-debug.apk` ke dua tempat sekaligus:
-   - **Tab Actions → Build & Publish Debug APK → Artifacts** (`SalinOrder-debug-apk`).
-   - **Tab Releases → `debug-latest`** (tautan unduh langsung file `.apk` untuk dipasang di HP Android).
-
----
-
-## Troubleshooting
-
-- **`Keystore file '.../debug.keystore' not found for signing config 'debugConfig'`**
-  Jalankan perintah `keytool` pada [Langkah 1](#langkah-1--buat-debugkeystore-wajib) di root folder proyek.
-- **`./gradlew` atau `gradlew.bat` tidak ditemukan**
-  Jalankan `gradle assembleDebug` langsung menggunakan Gradle `9.3.1`, atau buat wrapper dulu dengan `gradle wrapper --gradle-version 9.3.1`.
-- **`app-debug.apk` tidak muncul di `git status`**
-  `app/build/` diabaikan oleh `app/.gitignore`. Gunakan **GitHub Releases** (Cara 1) atau salin APK ke folder terpisah seperti `apk/` (Cara 2).
-- **Gagal `git push` / autentikasi ditolak**
-  Jalankan `gh auth status` untuk memastikan login aktif, lalu jalankan `gh auth setup-git`.
+<p>
+  <img src="screenshots/pindai.jpg" alt="Halaman Pindai" width="240" />
+  <img src="screenshots/hasil.jpg" alt="Hasil pemindaian" width="240" />
+  <img src="screenshots/riwayat.jpg" alt="Halaman Riwayat" width="240" />
+</p>

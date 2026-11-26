@@ -32,7 +32,6 @@ data class OrderExtractionResult(
     val confidence: MatchConfidence,
     val allCandidates: List<String>,
     val detectedLines: List<OcrLine>,
-    val fullRawText: String,
     val imageWidth: Int,
     val imageHeight: Int
 )

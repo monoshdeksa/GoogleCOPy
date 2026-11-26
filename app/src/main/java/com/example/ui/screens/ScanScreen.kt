@@ -1,8 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -190,140 +187,101 @@ fun ScanScreen(
             }
 
             is ScanUiState.Success -> {
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    if (isWide) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(20.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                InteractiveScreenshotViewer(
-                                    bitmap = scanState.bitmap,
-                                    detectedLines = scanState.extraction.detectedLines,
-                                    imageWidth = scanState.extraction.imageWidth,
-                                    imageHeight = scanState.extraction.imageHeight,
-                                    showTextBoxes = uiState.showTextBoxes,
-                                    onToggleTextBoxes = onToggleTextBoxes,
-                                    onLineTapped = { line ->
-                                        onCopyRawLine(line.text)
-                                    }
-                                )
-                                FilledTonalButton(
-                                    onClick = onPickScreenshotClick,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                        .testTag("change_screenshot_button"),
-                                    shape = MaterialTheme.shapes.medium
-                                ) {
-                                    Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(stringResource(R.string.btn_change_screenshot))
-                                }
-                            }
+                val viewer: @Composable () -> Unit = {
+                    InteractiveScreenshotViewer(
+                        bitmap = scanState.bitmap,
+                        detectedLines = scanState.extraction.detectedLines,
+                        imageWidth = scanState.extraction.imageWidth,
+                        imageHeight = scanState.extraction.imageHeight,
+                        showTextBoxes = uiState.showTextBoxes,
+                        onToggleTextBoxes = onToggleTextBoxes,
+                        onLineTapped = { line -> onCopyRawLine(line.text) }
+                    )
+                }
+                val changeButton: @Composable () -> Unit = {
+                    FilledTonalButton(
+                        onClick = onPickScreenshotClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("change_screenshot_button"),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.btn_change_screenshot),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                val resultCard: @Composable () -> Unit = {
+                    OrderResultCard(
+                        orderNumberDraft = uiState.orderNumberDraft,
+                        confidence = scanState.extraction.confidence,
+                        matchedLabel = scanState.extraction.matchedLabel,
+                        isEditing = uiState.isEditingOrder,
+                        includeLabelPrefix = uiState.includeLabelPrefix,
+                        justCopied = uiState.justCopiedBanner,
+                        onDraftChanged = onDraftChanged,
+                        onToggleEdit = onToggleEdit,
+                        onToggleIncludeLabel = onToggleIncludeLabel,
+                        onCopyClick = onCopyPrimary
+                    )
+                }
+                val detectedLines: @Composable () -> Unit = {
+                    DetectedLinesSection(
+                        candidates = scanState.extraction.allCandidates,
+                        selectedOrderNumber = uiState.orderNumberDraft,
+                        detectedLines = scanState.extraction.detectedLines,
+                        onCandidateSelected = onSelectCandidate,
+                        onCopyLine = onCopyRawLine
+                    )
+                }
 
-                            Column(
-                                modifier = Modifier
-                                    .weight(1.1f)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                OrderResultCard(
-                                    orderNumberDraft = uiState.orderNumberDraft,
-                                    confidence = scanState.extraction.confidence,
-                                    matchedLabel = scanState.extraction.matchedLabel,
-                                    isEditing = uiState.isEditingOrder,
-                                    includeLabelPrefix = uiState.includeLabelPrefix,
-                                    justCopied = uiState.justCopiedBanner,
-                                    onDraftChanged = onDraftChanged,
-                                    onToggleEdit = onToggleEdit,
-                                    onToggleIncludeLabel = onToggleIncludeLabel,
-                                    onCopyClick = onCopyPrimary
-                                )
-
-                                DetectedLinesSection(
-                                    candidates = scanState.extraction.allCandidates,
-                                    selectedOrderNumber = uiState.orderNumberDraft,
-                                    detectedLines = scanState.extraction.detectedLines,
-                                    onCandidateSelected = onSelectCandidate,
-                                    onCopyLine = onCopyRawLine
-                                )
-                            }
-                        }
-                    } else {
+                if (isWide) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
                         Column(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.widthIn(max = 600.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                OrderResultCard(
-                                    orderNumberDraft = uiState.orderNumberDraft,
-                                    confidence = scanState.extraction.confidence,
-                                    matchedLabel = scanState.extraction.matchedLabel,
-                                    isEditing = uiState.isEditingOrder,
-                                    includeLabelPrefix = uiState.includeLabelPrefix,
-                                    justCopied = uiState.justCopiedBanner,
-                                    onDraftChanged = onDraftChanged,
-                                    onToggleEdit = onToggleEdit,
-                                    onToggleIncludeLabel = onToggleIncludeLabel,
-                                    onCopyClick = onCopyPrimary
-                                )
-
-                                FilledTonalButton(
-                                    onClick = onPickScreenshotClick,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                        .testTag("change_screenshot_button"),
-                                    shape = MaterialTheme.shapes.medium
-                                ) {
-                                    Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.btn_change_screenshot),
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-
-                                InteractiveScreenshotViewer(
-                                    bitmap = scanState.bitmap,
-                                    detectedLines = scanState.extraction.detectedLines,
-                                    imageWidth = scanState.extraction.imageWidth,
-                                    imageHeight = scanState.extraction.imageHeight,
-                                    showTextBoxes = uiState.showTextBoxes,
-                                    onToggleTextBoxes = onToggleTextBoxes,
-                                    onLineTapped = { line ->
-                                        onCopyRawLine(line.text)
-                                    }
-                                )
-
-                                DetectedLinesSection(
-                                    candidates = scanState.extraction.allCandidates,
-                                    selectedOrderNumber = uiState.orderNumberDraft,
-                                    detectedLines = scanState.extraction.detectedLines,
-                                    onCandidateSelected = onSelectCandidate,
-                                    onCopyLine = onCopyRawLine
-                                )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-                            }
+                            viewer()
+                            changeButton()
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            resultCard()
+                            detectedLines()
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Column(
+                            modifier = Modifier.widthIn(max = 600.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            resultCard()
+                            changeButton()
+                            viewer()
+                            detectedLines()
+                            Spacer(modifier = Modifier.height(12.dp))
                         }
                     }
                 }

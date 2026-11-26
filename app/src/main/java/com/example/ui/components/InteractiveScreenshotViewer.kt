@@ -161,20 +161,18 @@ fun InteractiveScreenshotViewer(
                         val scaleY = containerHeightPx / imageHeight.toFloat()
 
                         detectedLines.forEach { line ->
-                            val leftPx = (line.rect.left * scaleX).roundToInt()
-                            val topPx = (line.rect.top * scaleY).roundToInt()
+                            val leftPx = (line.rect.left * scaleX).roundToInt().coerceAtLeast(0)
+                            val topPx = (line.rect.top * scaleY).roundToInt().coerceAtLeast(0)
                             val widthDp = with(density) { (line.rect.width * scaleX).toDp() }
                             val heightDp = with(density) { (line.rect.height * scaleY).toDp() }
 
-                            val borderColor = when {
-                                line.isPrimaryMatch -> MaterialTheme.colorScheme.tertiary
-                                line.isOrderCandidate -> MaterialTheme.colorScheme.primary
-                                else -> Color.White.copy(alpha = 0.75f)
-                            }
-                            val fillColor = when {
-                                line.isPrimaryMatch -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.24f)
-                                line.isOrderCandidate -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                else -> Color.Black.copy(alpha = 0.10f)
+                            val (borderColor, fillColor) = when {
+                                line.isPrimaryMatch -> MaterialTheme.colorScheme.tertiary to
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.24f)
+                                line.isOrderCandidate -> MaterialTheme.colorScheme.primary to
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                else -> Color.White.copy(alpha = 0.75f) to
+                                    Color.Black.copy(alpha = 0.10f)
                             }
 
                             Box(
